@@ -4,7 +4,10 @@
 ;;; (plain data: PKCS#8 / SubjectPublicKeyInfo DER + metadata).
 
 (defun %pkey-algorithm (pkey)
-  (intern (string-upcase (%evp-pkey-get0-type-name pkey)) :keyword))
+  (let ((name (%evp-pkey-get0-type-name pkey)))
+    (if (string-equal name "X25519MLKEM768")
+        :x25519-ml-kem-768
+        (intern (string-upcase name) :keyword))))
 
 (defun %pkey-curve (pkey)
   (cffi:with-foreign-pointer (buf 80)
@@ -19,7 +22,9 @@
 
 (defun %pkey-size (pkey algorithm)
   ;; Edwards / Montgomery keys have no meaningful size (PyCA: no key_size).
-  (unless (member algorithm '(:ed25519 :ed448 :x25519 :x448))
+  ;; ML-KEM / ML-DSA / SLH-DSA: the parameter set is in the algorithm name.
+  (unless (or (member algorithm '(:ed25519 :ed448 :x25519 :x448))
+              (%pq-algorithm-p algorithm))
     (%evp-pkey-get-bits pkey)))
 
 (defun %pkey-metadata (pkey)
@@ -57,13 +62,21 @@ traditional (PKCS#1 / SEC1) octets. ENCODING :pem or :der."
   (with-i2d (der) (%i2d-pubkey pkey pp) der))
 
 (defun %public-key-from-pkey (pkey)
-  (apply #'make-instance 'cp:public-key :der (%spki-der pkey) (%pkey-metadata pkey)))
+  (if (%raw-key-algorithm-p (%pkey-algorithm pkey))
+      (apply #'make-instance 'cp:public-key :der (%raw-param pkey "pub")
+             :encoding :raw (%pkey-metadata pkey))
+      (apply #'make-instance 'cp:public-key :der (%spki-der pkey) (%pkey-metadata pkey))))
 
 (defun %private-key-from-pkey (pkey)
-  (apply #'make-instance 'cp:private-key
-         :der (%write-pkey pkey :der :pkcs8 nil)
-         :public-key (%public-key-from-pkey pkey)
-         (%pkey-metadata pkey)))
+  (if (%raw-key-algorithm-p (%pkey-algorithm pkey))
+      (apply #'make-instance 'cp:private-key
+             :der (%raw-param pkey "priv") :encoding :raw
+             :public-key (%public-key-from-pkey pkey)
+             (%pkey-metadata pkey))
+      (apply #'make-instance 'cp:private-key
+             :der (%write-pkey pkey :der :pkcs8 nil)
+             :public-key (%public-key-from-pkey pkey)
+             (%pkey-metadata pkey))))
 
 (defmacro with-pkey ((var form) &body body)
   `(let ((,var ,form))
@@ -73,6 +86,8 @@ traditional (PKCS#1 / SEC1) octets. ENCODING :pem or :der."
 (defun %private-pkey (key)
   "Fresh EVP_PKEY for a PRIVATE-KEY. Caller frees."
   (%ensure-openssl)
+  (when (eq (cp:key-encoding key) :raw)
+    (return-from %private-pkey (%raw-pkey key "priv" +selection-keypair+)))
   (let ((pkey (%d2i #'%d2i-auto-private-key (cp:key-der key))))
     (when (cffi:null-pointer-p pkey)
       (%fail 'cp:crypto-key-error "private key DER does not parse"))
@@ -81,6 +96,8 @@ traditional (PKCS#1 / SEC1) octets. ENCODING :pem or :der."
 (defun %public-pkey (key)
   "Fresh EVP_PKEY for a PUBLIC-KEY. Caller frees."
   (%ensure-openssl)
+  (when (eq (cp:key-encoding key) :raw)
+    (return-from %public-pkey (%raw-pkey key "pub" +selection-public-key+)))
   (let ((pkey (%d2i #'%d2i-pubkey (cp:key-der key))))
     (when (cffi:null-pointer-p pkey)
       (%fail 'cp:crypto-key-error "public key DER does not parse"))
@@ -151,13 +168,21 @@ traditional (PKCS#1 / SEC1) octets. ENCODING :pem or :der."
 (defun %maybe-string (octets encoding)
   (if (eq encoding :pem) (%ascii-string octets) octets))
 
+(defun %check-der-key (key)
+  (when (eq (cp:key-encoding key) :raw)
+    (error 'cp:crypto-unsupported
+           :message (format nil "~s keys have no standard key file format yet"
+                            (cp:key-algorithm key)))))
+
 (defmethod cp:backend-encode-private-key ((b openssl-crypto-backend) key encoding format
                                           password)
+  (%check-der-key key)
   (with-pkey (pkey (%private-pkey key))
     (%maybe-string (%write-pkey pkey encoding format password)
      encoding)))
 
 (defmethod cp:backend-encode-public-key ((b openssl-crypto-backend) key encoding)
+  (%check-der-key key)
   (ecase encoding
     (:der (cp:key-der key))
     (:pem (%encode-pem "PUBLIC KEY" (cp:key-der key)))))
@@ -169,22 +194,25 @@ traditional (PKCS#1 / SEC1) octets. ENCODING :pem or :der."
 algorithm name from crypto-protocol (:rsa-pss-sha256, :ecdsa-p256-sha256, ...)."
   (case algorithm
     ((:rsa :rsa-pss-sha256 :rsa-pkcs1-sha256) (values "RSA" nil))
-    ((:ec :ecdsa) (values "EC" (string-upcase (string (or curve :p-256)))))
+    ((:ec :ecdsa) (values "EC" (string-upcase (string (or curve cp:*default-ec-curve*)))))
     (:ecdsa-p256-sha256 (values "EC" "P-256"))
+    (:ecdsa-p384-sha384 (values "EC" "P-384"))
+    (:ecdsa-p521-sha512 (values "EC" "P-521"))
     (:ed25519 (values "ED25519" nil))
     (:ed448 (values "ED448" nil))
     (:x25519 (values "X25519" nil))
     (:x448 (values "X448" nil))
-    (t (error 'cp:crypto-unsupported
-              :message (format nil "key generation for ~s" algorithm)))))
+    (t (if (or (cp:pq-signature-algorithm-p algorithm) (cp:kem-algorithm-p algorithm))
+           (values (%openssl-algorithm-name algorithm) nil)
+           (error 'cp:crypto-unsupported
+                  :message (format nil "key generation for ~s" algorithm))))))
 
-(defmethod cp:backend-generate-key-pair ((b openssl-crypto-backend) algorithm
-                                         &key (bits 2048) curve)
+(defun %generate-pkey-pair (algorithm &key (bits cp:*default-rsa-bits*) curve)
   (%ensure-openssl)
   (multiple-value-bind (name group) (%keygen-spec algorithm curve)
     (let ((ctx (%evp-pkey-ctx-new-from-name (cffi:null-pointer) name (cffi:null-pointer))))
       (when (cffi:null-pointer-p ctx)
-        (%fail 'cp:crypto-unsupported (format nil "key type ~a" name)))
+        (%fail 'cp:crypto-unsupported (format nil "key type ~a (not in this OpenSSL)" name)))
       (unwind-protect
            (cffi:with-foreign-object (pp :pointer)
              (setf (cffi:mem-ref pp :pointer) (cffi:null-pointer))
@@ -199,3 +227,12 @@ algorithm name from crypto-protocol (:rsa-pss-sha256, :ecdsa-p256-sha256, ...)."
                (let ((private (%private-key-from-pkey pkey)))
                  (values private (cp:private-key-public-key private)))))
         (%evp-pkey-ctx-free ctx)))))
+
+(defmethod cp:backend-generate-key-pair ((b openssl-crypto-backend) algorithm
+                                         &key (bits cp:*default-rsa-bits*) curve)
+  "RSA (default 3072 bits), EC (default P-384), Ed25519 / Ed448, X25519 / X448,
+ML-DSA-44/65/87, SLH-DSA-*."
+  (when (cp:kem-algorithm-p algorithm)
+    (error 'cp:crypto-unsupported
+           :message (format nil "~s is a KEM: use generate-kem-key-pair" algorithm)))
+  (%generate-pkey-pair algorithm :bits bits :curve curve))

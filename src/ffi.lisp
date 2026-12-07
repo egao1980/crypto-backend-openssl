@@ -213,3 +213,53 @@
 (defconstant +gen-ipadd+ 7)
 ;; XN_FLAG_RFC2253 without ASN1_STRFLGS_ESC_MSB: UTF-8 stays UTF-8 (as RFC 4514).
 (defconstant +xn-flag-rfc4514+ #x1110313)
+
+;;; Post-quantum and one-shot signatures (OpenSSL 3.5: ML-KEM, ML-DSA, SLH-DSA)
+
+(defcrypto (%evp-pkey-ctx-new-from-pkey "EVP_PKEY_CTX_new_from_pkey") :pointer
+  (libctx :pointer) (pkey :pointer) (propq :pointer))
+(defcrypto (%evp-pkey-encapsulate-init "EVP_PKEY_encapsulate_init") :int
+  (ctx :pointer) (params :pointer))
+(defcrypto (%evp-pkey-encapsulate "EVP_PKEY_encapsulate") :int
+  (ctx :pointer) (wrapped :pointer) (wrapped-len :pointer)
+  (secret :pointer) (secret-len :pointer))
+(defcrypto (%evp-pkey-decapsulate-init "EVP_PKEY_decapsulate_init") :int
+  (ctx :pointer) (params :pointer))
+(defcrypto (%evp-pkey-decapsulate "EVP_PKEY_decapsulate") :int
+  (ctx :pointer) (secret :pointer) (secret-len :pointer)
+  (wrapped :pointer) (wrapped-len :size))
+
+(defcrypto (%evp-md-ctx-new "EVP_MD_CTX_new") :pointer)
+(defcrypto (%evp-md-ctx-free "EVP_MD_CTX_free") :void (ctx :pointer))
+(defcrypto (%evp-digest-sign-init-ex "EVP_DigestSignInit_ex") :int
+  (ctx :pointer) (pctx :pointer) (mdname :pointer) (libctx :pointer) (props :pointer)
+  (pkey :pointer) (params :pointer))
+(defcrypto (%evp-digest-sign "EVP_DigestSign") :int
+  (ctx :pointer) (sig :pointer) (sig-len :pointer) (tbs :pointer) (tbs-len :size))
+(defcrypto (%evp-digest-verify-init-ex "EVP_DigestVerifyInit_ex") :int
+  (ctx :pointer) (pctx :pointer) (mdname :pointer) (libctx :pointer) (props :pointer)
+  (pkey :pointer) (params :pointer))
+(defcrypto (%evp-digest-verify "EVP_DigestVerify") :int
+  (ctx :pointer) (sig :pointer) (sig-len :size) (tbs :pointer) (tbs-len :size))
+
+(defcrypto (%evp-pkey-get-octet-string-param "EVP_PKEY_get_octet_string_param") :int
+  (pkey :pointer) (name :string) (buf :pointer) (max :size) (out-len :pointer))
+(defcrypto (%evp-pkey-fromdata-init "EVP_PKEY_fromdata_init") :int (ctx :pointer))
+(defcrypto (%evp-pkey-fromdata "EVP_PKEY_fromdata") :int
+  (ctx :pointer) (ppkey :pointer) (selection :int) (params :pointer))
+(defcrypto (%ossl-param-bld-new "OSSL_PARAM_BLD_new") :pointer)
+(defcrypto (%ossl-param-bld-free "OSSL_PARAM_BLD_free") :void (bld :pointer))
+(defcrypto (%ossl-param-bld-push-octet-string "OSSL_PARAM_BLD_push_octet_string") :int
+  (bld :pointer) (key :pointer) (buf :pointer) (len :size))
+;; OSSL_PARAM_BLD keeps the KEY pointer (no copy): pass memory that outlives
+;; OSSL_PARAM_BLD_to_param.
+(defcrypto (%ossl-param-bld-to-param "OSSL_PARAM_BLD_to_param") :pointer (bld :pointer))
+(defcrypto (%ossl-param-free "OSSL_PARAM_free") :void (params :pointer))
+(defcrypto (%evp-pkey-todata "EVP_PKEY_todata") :int
+  (pkey :pointer) (selection :int) (params :pointer))
+(defcrypto (%ossl-param-locate "OSSL_PARAM_locate") :pointer (params :pointer) (key :string))
+(defcrypto (%ossl-param-get-octet-string-ptr "OSSL_PARAM_get_octet_string_ptr") :int
+  (param :pointer) (val :pointer) (used-len :pointer))
+(defcrypto (%ossl-provider-load "OSSL_PROVIDER_load") :pointer (libctx :pointer) (name :string))
+(defcrypto (%ossl-provider-add-conf-parameter "OSSL_PROVIDER_add_conf_parameter") :int
+  (prov :pointer) (name :string) (value :string))
