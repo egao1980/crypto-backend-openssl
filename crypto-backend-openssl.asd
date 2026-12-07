@@ -1,0 +1,29 @@
+(defsystem "crypto-backend-openssl"
+  :version "0.1.0"
+  :description "OpenSSL backend for crypto-protocol: X.509, PEM, PKCS#8, PKCS#12, digests"
+  :author "egao1980"
+  :license "MIT"
+  ;; cl-stack-ssl loads its overlay libcrypto through cl+ssl.
+  :depends-on ((:version "crypto-protocol" "0.3.0") "cl-stack-ssl" "cffi" "babel" "ip-protocol")
+  :serial t
+  :pathname "src"
+  :components ((:file "package")
+               (:file "ffi")
+               (:file "backend")
+               (:file "keys")
+               (:file "x509")
+               (:file "pkcs12"))
+  :in-order-to ((test-op (test-op "crypto-backend-openssl/tests"))))
+
+(defsystem "crypto-backend-openssl/tests"
+  :depends-on ("crypto-backend-openssl" "ip-protocol" "rove")
+  :pathname "tests"
+  :serial t
+  :components ((:file "package")
+               (:file "keys-test")
+               (:file "x509-test")
+               (:file "pkcs12-test")
+               (:file "lisp-made-test"))
+  :perform (test-op (o c)
+             (unless (symbol-call :rove :run c)
+               (error "tests failed for ~A" (component-name c)))))
