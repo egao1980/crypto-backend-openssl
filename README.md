@@ -48,7 +48,11 @@ CRYPTO_OPENSSL_WRITE_FIXTURES=1 cl-repo test
 uv run --with cryptography python tests/fixtures/check-lisp-made.py
 ```
 
-OCI: `ghcr.io/egao1980/cl-systems/crypto-backend-openssl:0.1.0`
+OCI: `ghcr.io/egao1980/cl-systems/crypto-backend-openssl:0.1.1`
+
+## Changes
+
+- 0.1.1: IP SANs read back in RFC 5952 form (`::1`), through ip-protocol 0.1.1 (ip-protocol#3); tests compare SANs with `equal`.
 
 ## License
 
