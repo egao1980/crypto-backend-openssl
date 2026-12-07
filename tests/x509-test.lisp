@@ -2,16 +2,6 @@
 
 ;;; Certificates vs PyCA cryptography (tests/fixtures/gold.sexp).
 
-(defun same-sans-p (gold got)
-  (and (= (length gold) (length got))
-       (every (lambda (g c)
-                (and (eq (first g) (first c))
-                     (if (eq (first g) :ip)
-                         (ip-protocol:ip-equal (ip-protocol:parse-ip (second g))
-                                               (ip-protocol:parse-ip (second c)))
-                         (equal (second g) (second c)))))
-              gold got)))
-
 (deftest certificates-match-pyca
   (with-backend
     (dolist (g (getf *gold* :certificates))
@@ -26,7 +16,8 @@
           (ok (equal (getf g :issuer-string) (cp:certificate-issuer-string c)))
           (ok (= (getf g :not-before) (cp:certificate-not-before c)))
           (ok (= (getf g :not-after) (cp:certificate-not-after c)))
-          (ok (same-sans-p (getf g :subject-alt-names) (cp:certificate-subject-alt-names c)))
+          (ok (equal (getf g :subject-alt-names) (cp:certificate-subject-alt-names c))
+              "SANs as PyCA prints them (IPv6 in RFC 5952 form)")
           (ok (equal (getf g :key-usage) (cp:certificate-key-usage c)))
           (ok (equal (getf g :extended-key-usage) (cp:certificate-extended-key-usage c)))
           (ok (eq (getf g :ca) (and (cp:certificate-ca-p c) t)))
@@ -101,8 +92,8 @@
           (ok (= (+ nb (* 30 86400)) (cp:certificate-not-after cert)))
           (ok (equal "CN=self.test,O=Lisp Ünïcode,C=NL" (cp:certificate-subject-string cert)))
           (ok (equal (cp:certificate-subject cert) (cp:certificate-issuer cert)))
-          (ok (same-sans-p '((:dns "self.test") (:ip "10.0.0.1") (:ip "2001:db8::1"))
-                           (cp:certificate-subject-alt-names cert)))
+          (ok (equal '((:dns "self.test") (:ip "10.0.0.1") (:ip "2001:db8::1"))
+                     (cp:certificate-subject-alt-names cert)))
           (ok (equal '(:digital-signature) (cp:certificate-key-usage cert)))
           (ok (equal '(:server-auth) (cp:certificate-extended-key-usage cert)))
           (ok (not (cp:certificate-ca-p cert)))

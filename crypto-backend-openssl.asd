@@ -1,10 +1,11 @@
 (defsystem "crypto-backend-openssl"
-  :version "0.1.0"
+  :version "0.1.1"
   :description "OpenSSL backend for crypto-protocol: X.509, PEM, PKCS#8, PKCS#12, digests"
   :author "egao1980"
   :license "MIT"
   ;; cl-stack-ssl loads its overlay libcrypto through cl+ssl.
-  :depends-on ((:version "crypto-protocol" "0.3.0") "cl-stack-ssl" "cffi" "babel" "ip-protocol")
+  :depends-on ((:version "crypto-protocol" "0.3.0") "cl-stack-ssl" "cffi" "babel"
+               (:version "ip-protocol" "0.1.1"))
   :serial t
   :pathname "src"
   :components ((:file "package")
@@ -16,7 +17,7 @@
   :in-order-to ((test-op (test-op "crypto-backend-openssl/tests"))))
 
 (defsystem "crypto-backend-openssl/tests"
-  :depends-on ("crypto-backend-openssl" "ip-protocol" "rove")
+  :depends-on ("crypto-backend-openssl" "rove")
   :pathname "tests"
   :serial t
   :components ((:file "package")
