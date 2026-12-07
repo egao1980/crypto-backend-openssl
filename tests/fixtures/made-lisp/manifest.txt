@@ -1,0 +1,6 @@
+# key-or-certificate  JCA-algorithm  message  signature (made by crypto-backend-openssl)
+ca-cert.der SHA384withECDSAinP1363Format msg.txt sig-ecdsa-p384-sha384.raw
+leaf-cert.der SHA256withECDSAinP1363Format msg.txt sig-ecdsa-p256-sha256.raw
+rsa-cert.der SHA256withRSA msg.txt sig-rsa-pkcs1-sha256.bin
+rsa-cert.der RSASSA-PSS-SHA256 msg.txt sig-rsa-pss-sha256.bin
+ml-dsa-65-cert.der ML-DSA-65 msg.txt sig-ml-dsa-65.bin

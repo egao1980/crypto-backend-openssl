@@ -6,6 +6,7 @@
   (with-i2d (der) (%i2d-x509 x pp) der))
 
 (defmethod cp:backend-load-pkcs12 ((b openssl-crypto-backend) octets password)
+  (unless *use-openssl-x509* (return-from cp:backend-load-pkcs12 (call-next-method)))
   (%ensure-openssl)
   (%err-clear-error)
   (let ((p12 (%d2i #'%d2i-pkcs12 octets)))
@@ -49,6 +50,7 @@
 
 (defmethod cp:backend-encode-pkcs12 ((b openssl-crypto-backend) private-key certificate
                                      ca-certificates password name)
+  (unless *use-openssl-x509* (return-from cp:backend-encode-pkcs12 (call-next-method)))
   (%ensure-openssl)
   (%err-clear-error)
   (let ((pkey (if private-key (%private-pkey private-key) (cffi:null-pointer)))

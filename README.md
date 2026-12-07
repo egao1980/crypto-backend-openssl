@@ -1,7 +1,8 @@
 # crypto-backend-openssl
 
 OpenSSL backend for [`crypto-protocol`](https://github.com/egao1980/crypto-protocol):
-X.509 certificates, PEM, PKCS#8, PKCS#12, digests and HMAC. libcrypto comes
+signatures (RSA, ECDSA, EdDSA, ML-DSA, SLH-DSA), ML-KEM, digests, HMAC, PBKDF2,
+CBC, and native X.509 / PKCS#8 / PKCS#12 building. libcrypto comes
 from [`cl-stack-ssl`](https://github.com/egao1980/cl-stack-ssl) (OpenSSL 3.5).
 
 ```lisp
@@ -26,8 +27,7 @@ from [`cl-stack-ssl`](https://github.com/egao1980/cl-stack-ssl) (OpenSSL 3.5).
 | PKCS#12 | read and write (AES-256-CBC, PBKDF2) |
 | Digest / HMAC | `digest`, `hmac` through OpenSSL |
 
-AEAD and classical RSA / ECDSA signatures stay in `crypto-backend-ironclad`. To have both in one
-backend:
+AEAD stays in `crypto-backend-ironclad`. To have both in one backend:
 
 ```lisp
 (defclass my-backend (crypto-backend-openssl:openssl-crypto-backend
@@ -59,14 +59,37 @@ OpenSSL 3.5 (bundled by cl-stack-ssl) has ML-KEM, ML-DSA and SLH-DSA natively.
 | Ed25519 / Ed448 | `sign` / `verify` with key objects too |
 | New keys | `:ec` → P-384, `:rsa` → 3072 bits, cert hash matches the key |
 
-Classical `sign` / `verify` with OpenSSL RSA / ECDSA key objects is still
-crypto-protocol#18; those calls go to the next backend in a mixed class.
+RSA (PKCS#1 v1.5, PSS) and ECDSA `sign` / `verify` with key objects: since
+0.3.0 (below). Ironclad key objects go to the next backend in a mixed class.
 
 Cross-checks: `tests/fixtures/gen-pq-fixtures.py` (PyCA ML-KEM / ML-DSA, openssl
 CLI SLH-DSA) and `check-lisp-made.py` (PyCA + `openssl verify` on the Lisp-made
 ML-DSA certificate, key, signature and ML-KEM ciphertext).
 
+## Native and shared code (0.3.0)
+
+crypto-protocol 0.5 parses and builds certificates, CSRs, PKCS#8 and PKCS#12
+in Lisp. This backend gives it the math: RSA / ECDSA / EdDSA / ML-DSA /
+SLH-DSA signatures with key objects (crypto-protocol#18; ECDSA as raw r || s,
+DER inside certificates), PBKDF2, AES / 3DES CBC, `RAND_bytes`.
+
+- Certificate parsing is always crypto-protocol's, so fields read the same
+  with every backend. `certificate-signature-algorithm` is the OID name now:
+  `:sha256-with-rsa-encryption` (was `:rsa-sha256`), `:ml-dsa-65` (was
+  `:id-ml-dsa-65`).
+- `*use-openssl-x509*` (default T) keeps OpenSSL's own code for building
+  certificates, key files and PKCS#12; NIL uses crypto-protocol's. The test
+  suite runs in both modes.
+- `backend-decode-pem` / `backend-encode-pem` are gone (PEM is in the protocol).
+
 ## Tests
+
+Java (JDK + Bouncy Castle 1.87, `tests/java/`) is the main reference, PyCA
+the second. Java-made certificates, CSR, PKCS#8, KeyStore / keytool PKCS#12 and
+signatures (ECDSA, RSA PKCS#1 / PSS, Ed25519, ML-DSA-65) load and verify here;
+files made here in both modes (`made-native/`, `made-lisp/`) are read and
+verified by the JDK. `tests/java/check.sh` re-runs the JDK side in CI.
+
 
 Parity with PyCA `cryptography`: `tests/fixtures/gen-fixtures.py` makes the
 keys, certificates and PKCS#12 bundle plus `gold.sexp` (the fields PyCA
@@ -79,10 +102,11 @@ CRYPTO_OPENSSL_WRITE_FIXTURES=1 cl-repo test
 uv run --with cryptography python tests/fixtures/check-lisp-made.py
 ```
 
-OCI: `ghcr.io/egao1980/cl-systems/crypto-backend-openssl:0.2.0`
+OCI: `ghcr.io/egao1980/cl-systems/crypto-backend-openssl:0.3.0`
 
 ## Changes
 
+- 0.3.0: crypto-protocol 0.5.1; RSA / ECDSA sign / verify with key objects (crypto-protocol#18); math for the shared X.509 / PKCS#8 / PKCS#12 code; `*use-openssl-x509*`; shared certificate parsing (signature algorithm keywords changed); Java gold tests.
 - 0.2.0: ML-KEM, hybrid X25519MLKEM768, ML-DSA, SLH-DSA (keys, sign / verify, certificates); Ed25519 / Ed448 sign with key objects; new keys P-384 / RSA 3072 (crypto-protocol 0.4.0).
 - 0.1.1: IP SANs read back in RFC 5952 form (`::1`), through ip-protocol 0.1.1 (ip-protocol#3); tests compare SANs with `equal`.
 

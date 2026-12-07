@@ -41,7 +41,7 @@
                    (cp:encode-certificate der)))
       (ok (equalp (cp:certificate-der der)
                   (cp:encode-certificate pem :encoding :der)))
-      (ok (eq :rsa-sha256 (cp:certificate-signature-algorithm der))))))
+      (ok (eq :sha256-with-rsa-encryption (cp:certificate-signature-algorithm der))))))
 
 (deftest pem-bundle
   (with-backend

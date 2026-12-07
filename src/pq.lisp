@@ -150,6 +150,8 @@ EVP_PKEY_todata (the hybrid KEM exports them there, not in get_params)."
      (unwind-protect (progn ,@body) (%evp-md-ctx-free ,var))))
 
 (defmethod cp:backend-sign ((b openssl-crypto-backend) algorithm key message &key)
+  (when (%classical-signature-p algorithm key)
+    (return-from cp:backend-sign (%classical-sign algorithm key message)))
   (unless (%one-shot-signature-p algorithm key)
     (return-from cp:backend-sign (call-next-method)))
   (unless (typep key 'cp:private-key)
@@ -172,6 +174,8 @@ EVP_PKEY_todata (the hybrid KEM exports them there, not in get_params)."
             (%octets-from-pointer sig (cffi:mem-ref sig-len :size))))))))
 
 (defmethod cp:backend-verify ((b openssl-crypto-backend) algorithm key message signature &key)
+  (when (%classical-signature-p algorithm key)
+    (return-from cp:backend-verify (%classical-verify algorithm key message signature)))
   (unless (%one-shot-signature-p algorithm key)
     (return-from cp:backend-verify (call-next-method)))
   (let ((key (if (typep key 'cp:private-key) (cp:private-key-public-key key) key)))

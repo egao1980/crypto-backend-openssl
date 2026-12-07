@@ -140,6 +140,7 @@ traditional (PKCS#1 / SEC1) octets. ENCODING :pem or :der."
         (cffi:foreign-string-free input-type)))))
 
 (defmethod cp:backend-load-private-key ((b openssl-crypto-backend) octets format password)
+  (unless *use-openssl-x509* (return-from cp:backend-load-private-key (call-next-method)))
   (%ensure-openssl)
   (%err-clear-error)
   (let ((encrypted (%encrypted-key-p octets)))
@@ -155,6 +156,7 @@ traditional (PKCS#1 / SEC1) octets. ENCODING :pem or :der."
              (%fail 'cp:crypto-format-error "no private key found"))))))
 
 (defmethod cp:backend-load-public-key ((b openssl-crypto-backend) octets format)
+  (unless *use-openssl-x509* (return-from cp:backend-load-public-key (call-next-method)))
   (%ensure-openssl)
   (%err-clear-error)
   (let ((pkey (%decode-pkey octets format +selection-public-key+ nil)))
@@ -176,12 +178,14 @@ traditional (PKCS#1 / SEC1) octets. ENCODING :pem or :der."
 
 (defmethod cp:backend-encode-private-key ((b openssl-crypto-backend) key encoding format
                                           password)
+  (unless *use-openssl-x509* (return-from cp:backend-encode-private-key (call-next-method)))
   (%check-der-key key)
   (with-pkey (pkey (%private-pkey key))
     (%maybe-string (%write-pkey pkey encoding format password)
      encoding)))
 
 (defmethod cp:backend-encode-public-key ((b openssl-crypto-backend) key encoding)
+  (unless *use-openssl-x509* (return-from cp:backend-encode-public-key (call-next-method)))
   (%check-der-key key)
   (ecase encoding
     (:der (cp:key-der key))
