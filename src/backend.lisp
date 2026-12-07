@@ -5,6 +5,11 @@
 PKCS#12, digests and HMAC. Mix with crypto-backend-ironclad for AEAD and
 signatures: (defclass both (openssl-crypto-backend ironclad-crypto-backend) ())."))
 
+(defvar *use-openssl-x509* t
+  "T: certificates, key files and PKCS#12 go through OpenSSL (X509_sign,
+OSSL_DECODER, PKCS12_create ...). NIL: crypto-protocol's own Lisp code with
+this backend's math. Certificate parsing is always crypto-protocol's.")
+
 (defun make-openssl-crypto-backend ()
   (make-instance 'openssl-crypto-backend))
 
@@ -184,12 +189,6 @@ the default provider once per process (process-wide).")
       (when (<= (%pem-write-bio bio label "" buf len) 0)
         (%fail 'cp:crypto-error "PEM_write_bio failed")))
     (%ascii-string (%bio-octets bio))))
-
-(defmethod cp:backend-decode-pem ((b openssl-crypto-backend) octets)
-  (%decode-pem octets))
-
-(defmethod cp:backend-encode-pem ((b openssl-crypto-backend) label der)
-  (%encode-pem label der))
 
 ;;; ---------------------------------------------------------------------------
 ;;; Digest / HMAC

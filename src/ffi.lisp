@@ -263,3 +263,22 @@
 (defcrypto (%ossl-provider-load "OSSL_PROVIDER_load") :pointer (libctx :pointer) (name :string))
 (defcrypto (%ossl-provider-add-conf-parameter "OSSL_PROVIDER_add_conf_parameter") :int
   (prov :pointer) (name :string) (value :string))
+
+;;; Math for crypto-protocol's own X.509 / PKCS#8 / PKCS#12 code
+
+(defcrypto (%pkcs5-pbkdf2-hmac "PKCS5_PBKDF2_HMAC") :int
+  (pass :pointer) (passlen :int) (salt :pointer) (saltlen :int) (iter :int)
+  (md :pointer) (keylen :int) (out :pointer))
+(defcrypto (%evp-get-cipherbyname "EVP_get_cipherbyname") :pointer (name :string))
+(defcrypto (%evp-cipher-ctx-new "EVP_CIPHER_CTX_new") :pointer)
+(defcrypto (%evp-cipher-ctx-free "EVP_CIPHER_CTX_free") :void (ctx :pointer))
+(defcrypto (%evp-cipher-init-ex "EVP_CipherInit_ex") :int
+  (ctx :pointer) (cipher :pointer) (engine :pointer) (key :pointer) (iv :pointer) (enc :int))
+(defcrypto (%evp-cipher-update "EVP_CipherUpdate") :int
+  (ctx :pointer) (out :pointer) (outl :pointer) (in :pointer) (inl :int))
+(defcrypto (%evp-cipher-final-ex "EVP_CipherFinal_ex") :int
+  (ctx :pointer) (out :pointer) (outl :pointer))
+(defcrypto (%evp-pkey-ctx-set-rsa-padding "EVP_PKEY_CTX_set_rsa_padding") :int
+  (ctx :pointer) (pad :int))
+(defcrypto (%evp-pkey-ctx-set-rsa-pss-saltlen "EVP_PKEY_CTX_set_rsa_pss_saltlen") :int
+  (ctx :pointer) (len :int))

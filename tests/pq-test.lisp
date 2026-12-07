@@ -102,8 +102,36 @@
         (ok (signals (cp:sign msg :key sk :algorithm :ml-dsa-87) 'cp:crypto-key-error)
             "algorithm and key must agree")
         (ok (signals (cp:sign msg :key sk :algorithm :ecdsa-p256-sha256)
-                     'cp:crypto-unsupported)
-            "classical sign with key objects: not yet (crypto-protocol#18)")))))
+                     'cp:crypto-key-error)
+            "an ML-DSA key cannot make ECDSA signatures")))))
+
+(deftest classical-signatures-with-key-objects
+  "crypto-protocol#18: RSA / ECDSA with OpenSSL-made and loaded key objects."
+  (with-backend
+    (let ((msg (octets "sign me")))
+      (loop for (gen alg size) in '(((:ec :curve :p-256) :ecdsa-p256-sha256 64)
+                                    ((:ec) :ecdsa-p384-sha384 96)
+                                    ((:ec :curve :p-521) :ecdsa-p521-sha512 132)
+                                    ((:rsa :bits 2048) :rsa-pss-sha256 256)
+                                    ((:rsa :bits 2048) :rsa-pss-sha512 256)
+                                    ((:rsa :bits 2048) :rsa-pkcs1-sha256 256)
+                                    ((:rsa :bits 2048) :rsa-pkcs1-sha384 256)
+                                    ((:ec) :ecdsa-p384-sha256 96)
+                                    ((:ec :curve :p-256) :ecdsa-p256-sha512 64))
+            do (testing (string alg)
+                 (multiple-value-bind (sk pk) (apply #'cp:generate-key-pair gen)
+                   (let ((sig (cp:sign msg :key sk :algorithm alg)))
+                     (ok (= size (length sig)) "ECDSA raw r || s; RSA modulus size")
+                     (ok (cp:verify msg sig :key pk :algorithm alg))
+                     (ok (cp:verify msg sig :key sk :algorithm alg) "private key verifies too")
+                     (ok (signals (cp:verify (octets "other") sig :key pk :algorithm alg)
+                                  'cp:crypto-authentication-error))
+                     (ok (signals (cp:verify msg (subseq sig 1) :key pk :algorithm alg)
+                                  'cp:crypto-authentication-error))))))
+      (let ((ec (cp:load-private-key (fixture "ec-key.pem"))))
+        (ok (signals (cp:sign msg :key ec :algorithm :ecdsa-p384-sha384) 'cp:crypto-key-error)
+            "P-256 key, P-384 algorithm")
+        (ok (cp:verify msg (cp:sign msg :key ec) :key ec) "algorithm from the key")))))
 
 (deftest pq-signature-gold
   (with-backend
@@ -134,7 +162,7 @@
       (let ((cert (cp:make-self-signed-certificate
                    sk :subject '(("CN" . "ml-dsa.example"))
                       :subject-alt-names '((:dns "ml-dsa.example")))))
-        (ok (eq :id-ml-dsa-65 (cp:certificate-signature-algorithm cert)))
+        (ok (eq :ml-dsa-65 (cp:certificate-signature-algorithm cert)))
         (ok (equal "2.16.840.1.101.3.4.3.18" (cp:certificate-signature-algorithm-oid cert)))
         (ok (cp:verify-certificate-signature cert cert))
         (ok (eq :ml-dsa-65 (cp:key-algorithm (cp:certificate-public-key cert))))
