@@ -18,8 +18,29 @@ signatures: (defclass both (openssl-crypto-backend ironclad-crypto-backend) ()).
 
 (deftype octets () '(simple-array (unsigned-byte 8) (*)))
 
+(defvar *pq-key-output-formats* "seed-only,priv-only"
+  "How ML-DSA / ML-KEM private keys are written in PKCS#8, most preferred first.
+The seed-only form is what PyCA cryptography, Go and BoringSSL read; OpenSSL 3.5
+writes seed + expanded key by default. NIL keeps OpenSSL's choice. Applied to
+the default provider once per process (process-wide).")
+
+(defvar *pq-formats-applied* nil)
+
+(defun %apply-pq-key-output-formats ()
+  (unless *pq-formats-applied*
+    (setf *pq-formats-applied* t)
+    (when *pq-key-output-formats*
+      (let ((prov (%ossl-provider-load (cffi:null-pointer) "default")))
+        (unless (cffi:null-pointer-p prov)
+          (dolist (name '("ml-dsa.output_formats" "ml-kem.output_formats"))
+            (%ossl-provider-add-conf-parameter prov name *pq-key-output-formats*)))))))
+
+(defun %forget-pq-formats () (setf *pq-formats-applied* nil))
+(uiop:register-image-dump-hook '%forget-pq-formats)
+
 (defun %ensure-openssl ()
-  (cl+ssl::ensure-initialized))
+  (cl+ssl::ensure-initialized)
+  (%apply-pq-key-output-formats))
 
 (defun %openssl-errors ()
   "Drain the OpenSSL error queue into one string (or NIL)."

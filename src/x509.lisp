@@ -269,7 +269,8 @@
       (%x509-extension-free ext))))
 
 (defun %signing-digest (pkey hash)
-  (if (member (%pkey-algorithm pkey) '(:ed25519 :ed448))
+  (if (let ((alg (%pkey-algorithm pkey)))
+        (or (member alg '(:ed25519 :ed448)) (cp:pq-signature-algorithm-p alg)))
       (cffi:null-pointer)
       (let ((md (%evp-get-digestbyname (%digest-name hash))))
         (when (cffi:null-pointer-p md)
@@ -284,6 +285,7 @@
                                           extended-key-usage ca path-length
                                           (hash :sha256) (key-identifiers t)
                                           issuer-certificate)
+  "HASH: crypto-protocol passes one matching SIGNING-KEY; ignored for EdDSA, ML-DSA, SLH-DSA."
   (%ensure-openssl)
   (%err-clear-error)
   (with-x509 (x (%x509-new))

@@ -21,12 +21,12 @@ from [`cl-stack-ssl`](https://github.com/egao1980/cl-stack-ssl) (OpenSSL 3.5).
 | Covered | Notes |
 |---------|-------|
 | Certificates | subject / issuer (alist + RFC 4514), serial, validity, SANs, key usage, EKU, basic constraints, signature algorithm, public key, fingerprint, signature check |
-| Build | X.509 v3, self-signed or CA-signed; SKI / AKI; RSA, EC, Ed25519, Ed448 |
+| Build | X.509 v3, self-signed or CA-signed; SKI / AKI; RSA, EC, Ed25519, Ed448, ML-DSA, SLH-DSA |
 | Keys | load PKCS#8 (plain / encrypted), PKCS#1, SEC1, SPKI; PEM or DER; write PKCS#8 (AES-256-CBC + PBKDF2 when encrypted) or traditional; generate RSA / EC / Ed25519 / Ed448 |
 | PKCS#12 | read and write (AES-256-CBC, PBKDF2) |
 | Digest / HMAC | `digest`, `hmac` through OpenSSL |
 
-AEAD and signatures stay in `crypto-backend-ironclad`. To have both in one
+AEAD and classical RSA / ECDSA signatures stay in `crypto-backend-ironclad`. To have both in one
 backend:
 
 ```lisp
@@ -34,6 +34,37 @@ backend:
                       crypto-backend-ironclad:ironclad-crypto-backend) ())
 (setf stack-crypto:*crypto-backend* (make-instance 'my-backend))
 ```
+
+## Post-quantum and new-key defaults (0.2.0)
+
+OpenSSL 3.5 (bundled by cl-stack-ssl) has ML-KEM, ML-DSA and SLH-DSA natively.
+
+```lisp
+;; KEM: :ml-kem-512/768/1024, hybrid :x25519-ml-kem-768 (what TLS uses)
+(multiple-value-bind (sk pk) (stack-crypto:generate-kem-key-pair :ml-kem-768)
+  (multiple-value-bind (secret ciphertext) (stack-crypto:kem-encapsulate pk)
+    (equalp secret (stack-crypto:kem-decapsulate sk ciphertext))))       ; → T
+
+;; Signatures: :ml-dsa-44/65/87, :slh-dsa-sha2-128s … :slh-dsa-shake-256f
+(let ((key (stack-crypto:generate-key-pair :ml-dsa-65)))
+  (stack-crypto:sign msg :key key)                                       ; algorithm from the key
+  (stack-crypto:make-self-signed-certificate key :subject '(("CN" . "pq.example"))))
+```
+
+| | |
+|--|--|
+| ML-KEM keys | PKCS#8 / SPKI, PEM or DER; seed-only private keys (`*pq-key-output-formats*`) so PyCA, Go and BoringSSL read them |
+| Hybrid `:x25519-ml-kem-768` | raw keys (`key-encoding` `:raw`): no standard key file format yet |
+| ML-DSA / SLH-DSA | keys (PKCS#8, encrypted too), `sign` / `verify`, X.509 certificates |
+| Ed25519 / Ed448 | `sign` / `verify` with key objects too |
+| New keys | `:ec` → P-384, `:rsa` → 3072 bits, cert hash matches the key |
+
+Classical `sign` / `verify` with OpenSSL RSA / ECDSA key objects is still
+crypto-protocol#18; those calls go to the next backend in a mixed class.
+
+Cross-checks: `tests/fixtures/gen-pq-fixtures.py` (PyCA ML-KEM / ML-DSA, openssl
+CLI SLH-DSA) and `check-lisp-made.py` (PyCA + `openssl verify` on the Lisp-made
+ML-DSA certificate, key, signature and ML-KEM ciphertext).
 
 ## Tests
 
@@ -48,10 +79,11 @@ CRYPTO_OPENSSL_WRITE_FIXTURES=1 cl-repo test
 uv run --with cryptography python tests/fixtures/check-lisp-made.py
 ```
 
-OCI: `ghcr.io/egao1980/cl-systems/crypto-backend-openssl:0.1.1`
+OCI: `ghcr.io/egao1980/cl-systems/crypto-backend-openssl:0.2.0`
 
 ## Changes
 
+- 0.2.0: ML-KEM, hybrid X25519MLKEM768, ML-DSA, SLH-DSA (keys, sign / verify, certificates); Ed25519 / Ed448 sign with key objects; new keys P-384 / RSA 3072 (crypto-protocol 0.4.0).
 - 0.1.1: IP SANs read back in RFC 5952 form (`::1`), through ip-protocol 0.1.1 (ip-protocol#3); tests compare SANs with `equal`.
 
 ## License
