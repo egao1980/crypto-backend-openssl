@@ -19,7 +19,7 @@
   :in-order-to ((test-op (test-op "crypto-backend-openssl/tests"))))
 
 (defsystem "crypto-backend-openssl/tests"
-  :depends-on ("crypto-backend-openssl" "rove" (:version "ip-protocol" "0.1.1"))
+  :depends-on ("crypto-backend-openssl" (:version "rove" "0.15.1") (:version "rove-fixtures" "0.1.2") (:version "ip-protocol" "0.1.1"))
   :pathname "tests"
   :serial t
   :components ((:file "package")
